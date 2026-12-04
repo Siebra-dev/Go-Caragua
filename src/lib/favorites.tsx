@@ -9,6 +9,7 @@ import {
 import { toast } from "sonner";
 import { usePlaces } from "@/lib/places-context";
 import { useAuth } from "@/lib/auth-context";
+import { API_BASE_URL } from "@/lib/api";
 
 interface FavCtx {
   ids: string[];
@@ -18,7 +19,7 @@ interface FavCtx {
 
 const Ctx = createContext<FavCtx | null>(null);
 
-const API_URL = "http://localhost:3001/api/favoritos";
+const API_URL = `${API_BASE_URL}/api/favoritos`;
 const GUEST_KEY = "go-caragua-favoritos-visitante";
 const LEGACY_KEY = "go-caragua-favoritos";
 

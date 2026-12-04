@@ -10,8 +10,9 @@ import {
 } from "react";
 
 import type { CategoryKey, Place } from "@/data/places";
+import { API_BASE_URL } from "@/lib/api";
 
-const API_URL = "http://localhost:3001/api/locais";
+const API_URL = `${API_BASE_URL}/api/locais`;
 
 interface PlacesContextData {
   places: Place[];

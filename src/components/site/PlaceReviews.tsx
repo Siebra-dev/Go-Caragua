@@ -3,8 +3,9 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import { MessageCircle, Send, Star } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
+import { API_BASE_URL } from "@/lib/api";
 
-const API_URL = "http://localhost:3001/api/interacoes";
+const API_URL = `${API_BASE_URL}/api/interacoes`;
 
 interface Comentario {
   id: number;

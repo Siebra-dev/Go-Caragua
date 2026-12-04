@@ -8,8 +8,9 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { API_BASE_URL } from "@/lib/api";
 
-const API_URL = "http://localhost:3001/api/usuarios";
+const API_URL = `${API_BASE_URL}/api/usuarios`;
 const STORAGE_KEY = "go-caragua-auth";
 
 interface Usuario {

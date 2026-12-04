@@ -11,8 +11,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { API_BASE_URL } from "@/lib/api";
 
-const API_URL = "http://localhost:3001/api/locais";
+const API_URL = `${API_BASE_URL}/api/locais`;
 
 const categories: { value: CategoryKey | "todas"; label: string }[] = [
   { value: "todas", label: "Todas as categorias" },
