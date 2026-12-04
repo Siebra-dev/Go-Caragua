@@ -145,6 +145,41 @@
 @utility bg-brand {
   background: var(--gradient-brand);
 }
+.leaflet-container {
+  z-index: 0;
+  height: 100%;
+  width: 100%;
+  font-family: var(--font-sans);
+  background: var(--sea);
+}
+
+.leaflet-container img,
+.leaflet-container svg {
+  max-width: none !important;
+  max-height: none !important;
+}
+
+.tourist-pin,
+.visitor-pin {
+  background: transparent;
+  border: none;
+}
+
+.leaflet-popup-content-wrapper {
+  overflow: hidden;
+  border-radius: 1rem;
+  padding: 0;
+}
+
+.leaflet-popup-content {
+  margin: 0;
+  width: min(18.5rem, 72vw) !important;
+}
+
+.leaflet-popup-content p {
+  margin: 0;
+}
+
 @utility container-page {
   width: 100%;
   max-width: 80rem;

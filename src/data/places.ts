@@ -28,8 +28,11 @@ export interface Place {
   description: string;
   image: string;
   tags: string[];
-  /** posição no mapa ilustrativo, em % */
-  map: { x: number; y: number };
+  /**
+   * Posição no mapa ilustrativo (`x` e `y`, em %) e, quando cadastradas,
+   * coordenadas geográficas usadas pelo mapa interativo.
+   */
+  map: { x: number; y: number; latitude?: number; longitude?: number };
   /** true quando o nome/local é de conhecimento público; descrições seguem demonstrativas */
   verified: boolean;
   difficulty?: string;

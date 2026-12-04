@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { usePlaces } from "@/lib/places-context";
 import type { CategoryKey, Place } from "@/data/places";
+import { getCoordinates, isValidCoord } from "@/lib/geo";
 import {
   Dialog,
   DialogContent,
@@ -30,8 +31,8 @@ type FormData = {
   description: string;
   image: string;
   tags: string;
-  mapX: string;
-  mapY: string;
+  latitude: string;
+  longitude: string;
   verified: boolean;
   difficulty: string;
 };
@@ -44,8 +45,8 @@ const emptyForm: FormData = {
   description: "",
   image: "",
   tags: "",
-  mapX: "50",
-  mapY: "50",
+  latitude: "",
+  longitude: "",
   verified: false,
   difficulty: "",
 };
@@ -106,8 +107,8 @@ function LocaisAdminPage() {
       description: place.description || "",
       image: place.image || "",
       tags: (place.tags || []).join(", "),
-      mapX: String(place.map?.x ?? 50),
-      mapY: String(place.map?.y ?? 50),
+      latitude: getCoordinates(place)?.latitude.toString() ?? "",
+      longitude: getCoordinates(place)?.longitude.toString() ?? "",
       verified: place.verified,
       difficulty: place.difficulty || "",
     });
@@ -133,17 +134,24 @@ function LocaisAdminPage() {
       return;
     }
 
-    const x = Number(form.mapX);
-    const y = Number(form.mapY);
+    const latText = form.latitude.trim().replace(",", ".");
+    const lngText = form.longitude.trim().replace(",", ".");
+    let latitude: number | null = null;
+    let longitude: number | null = null;
 
-    if (
-      !Number.isFinite(x) ||
-      !Number.isFinite(y) ||
-      x < 0 || x > 100 ||
-      y < 0 || y > 100
-    ) {
-      setFormError("As posições do mapa devem estar entre 0 e 100.");
-      return;
+    if (latText !== "" || lngText !== "") {
+      if (latText === "" || lngText === "") {
+        setFormError("Informe latitude e longitude juntas.");
+        return;
+      }
+
+      latitude = Number(latText);
+      longitude = Number(lngText);
+
+      if (!isValidCoord(latitude, longitude)) {
+        setFormError("Latitude deve estar entre -90 e 90 e longitude entre -180 e 180.");
+        return;
+      }
     }
 
     const id = editingPlace?.id || slugify(form.name);
@@ -162,7 +170,11 @@ function LocaisAdminPage() {
       description: form.description.trim(),
       image: form.image.trim(),
       tags: form.tags.split(",").map((tag) => tag.trim()).filter(Boolean),
-      map: { x, y },
+      map: {
+        x: editingPlace?.map?.x ?? 50,
+        y: editingPlace?.map?.y ?? 50,
+        ...(latitude !== null && longitude !== null ? { latitude, longitude } : {}),
+      },
       verified: form.verified,
       difficulty: form.difficulty.trim() || null,
     };
@@ -497,25 +509,23 @@ function LocaisAdminPage() {
 
             <div className="grid gap-4 sm:grid-cols-2">
               <label className="space-y-1 text-sm font-medium">
-                Posição X no mapa (0 a 100)
+                Latitude
                 <input
-                  type="number"
-                  min="0"
-                  max="100"
-                  value={form.mapX}
-                  onChange={(event) => updateField("mapX", event.target.value)}
+                  inputMode="decimal"
+                  value={form.latitude}
+                  onChange={(event) => updateField("latitude", event.target.value)}
+                  placeholder="Ex.: -23.6256"
                   className="w-full rounded-lg border bg-background px-3 py-2 font-normal"
                 />
               </label>
 
               <label className="space-y-1 text-sm font-medium">
-                Posição Y no mapa (0 a 100)
+                Longitude
                 <input
-                  type="number"
-                  min="0"
-                  max="100"
-                  value={form.mapY}
-                  onChange={(event) => updateField("mapY", event.target.value)}
+                  inputMode="decimal"
+                  value={form.longitude}
+                  onChange={(event) => updateField("longitude", event.target.value)}
+                  placeholder="Ex.: -45.4132"
                   className="w-full rounded-lg border bg-background px-3 py-2 font-normal"
                 />
               </label>

@@ -19,7 +19,7 @@ interface PlacesContextData {
   error: string | null;
   getPlace: (id: string) => Place | undefined;
   getPlaces: (category?: CategoryKey) => Place[];
-  refreshPlaces: () => Promise<void>;
+  refreshPlaces: (options?: { silent?: boolean }) => Promise<void>;
 }
 
 const PlacesContext = createContext<PlacesContextData | null>(null);
@@ -29,9 +29,11 @@ export function PlacesProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const refreshPlaces = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const refreshPlaces = useCallback(async (options?: { silent?: boolean }) => {
+    if (!options?.silent) {
+      setLoading(true);
+      setError(null);
+    }
 
     try {
       const response = await fetch(API_URL, {
@@ -44,7 +46,8 @@ export function PlacesProvider({ children }: { children: ReactNode }) {
 
       const data: Place[] = await response.json();
 
-      setPlaces(data);
+      setPlaces(Array.isArray(data) ? data : []);
+      setError(null);
     } catch (err) {
       console.error("Erro ao carregar locais:", err);
 
@@ -54,7 +57,7 @@ export function PlacesProvider({ children }: { children: ReactNode }) {
           : "Erro inesperado ao carregar os locais."
       );
     } finally {
-      setLoading(false);
+      if (!options?.silent) setLoading(false);
     }
   }, []);
 
