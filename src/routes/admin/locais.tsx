@@ -1,7 +1,8 @@
 
-import { useMemo, useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useMemo, useState } from "react";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { usePlaces } from "@/lib/places-context";
+import { useAuth } from "@/lib/auth-context";
 import type { CategoryKey, Place } from "@/data/places";
 import { getCoordinates, isValidCoord } from "@/lib/geo";
 import {
@@ -14,6 +15,7 @@ import {
 import { API_BASE_URL } from "@/lib/api";
 
 const API_URL = `${API_BASE_URL}/api/locais`;
+const USERS_API_URL = `${API_BASE_URL}/api/usuarios`;
 
 const categories: { value: CategoryKey | "todas"; label: string }[] = [
   { value: "todas", label: "Todas as categorias" },
@@ -63,6 +65,63 @@ function slugify(value: string) {
 }
 
 function LocaisAdminPage() {
+  const { token, loading: authLoading } = useAuth();
+
+  const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
+  const [checkingAdmin, setCheckingAdmin] = useState(true);
+
+  useEffect(() => {
+    if (authLoading) return;
+
+    let active = true;
+
+    setCheckingAdmin(true);
+    setIsAdmin(null);
+
+    if (!token) {
+      setIsAdmin(false);
+      setCheckingAdmin(false);
+
+      return () => {
+        active = false;
+      };
+    }
+
+    async function verificarAdmin() {
+      try {
+        const response = await fetch(`${USERS_API_URL}/me`, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        });
+
+        if (!response.ok) {
+          throw new Error("Não foi possível verificar a autorização.");
+        }
+
+        const dados = await response.json();
+
+        if (active) {
+          setIsAdmin(dados.usuario?.is_admin === true);
+        }
+      } catch {
+        if (active) {
+          setIsAdmin(false);
+        }
+      } finally {
+        if (active) {
+          setCheckingAdmin(false);
+        }
+      }
+    }
+
+    void verificarAdmin();
+
+    return () => {
+      active = false;
+    };
+  }, [token, authLoading]);
+
   const { places, loading, error, refreshPlaces } = usePlaces();
 
   const [search, setSearch] = useState("");
@@ -100,6 +159,7 @@ function LocaisAdminPage() {
 
   function openEditDialog(place: Place) {
     setEditingPlace(place);
+
     setForm({
       name: place.name,
       category: place.category,
@@ -113,6 +173,7 @@ function LocaisAdminPage() {
       verified: place.verified,
       difficulty: place.difficulty || "",
     });
+
     setFormError("");
     setMessage("");
     setDialogOpen(true);
@@ -127,8 +188,14 @@ function LocaisAdminPage() {
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+
     setFormError("");
     setMessage("");
+
+    if (!token) {
+      setFormError("Sua sessão expirou. Faça login novamente.");
+      return;
+    }
 
     if (!form.name.trim()) {
       setFormError("Informe o nome do local.");
@@ -137,22 +204,20 @@ function LocaisAdminPage() {
 
     const latText = form.latitude.trim().replace(",", ".");
     const lngText = form.longitude.trim().replace(",", ".");
-    let latitude: number | null = null;
-    let longitude: number | null = null;
 
-    if (latText !== "" || lngText !== "") {
-      if (latText === "" || lngText === "") {
-        setFormError("Informe latitude e longitude juntas.");
-        return;
-      }
+    if (latText === "" || lngText === "") {
+      setFormError("Informe a latitude e a longitude do local.");
+      return;
+    }
 
-      latitude = Number(latText);
-      longitude = Number(lngText);
+    const latitude = Number(latText);
+    const longitude = Number(lngText);
 
-      if (!isValidCoord(latitude, longitude)) {
-        setFormError("Latitude deve estar entre -90 e 90 e longitude entre -180 e 180.");
-        return;
-      }
+    if (!isValidCoord(latitude, longitude)) {
+      setFormError(
+        "Latitude deve estar entre -90 e 90 e longitude entre -180 e 180."
+      );
+      return;
     }
 
     const id = editingPlace?.id || slugify(form.name);
@@ -170,11 +235,15 @@ function LocaisAdminPage() {
       location: form.location.trim(),
       description: form.description.trim(),
       image: form.image.trim(),
-      tags: form.tags.split(",").map((tag) => tag.trim()).filter(Boolean),
+      tags: form.tags
+        .split(",")
+        .map((tag) => tag.trim())
+        .filter(Boolean),
       map: {
         x: editingPlace?.map?.x ?? 50,
         y: editingPlace?.map?.y ?? 50,
-        ...(latitude !== null && longitude !== null ? { latitude, longitude } : {}),
+        latitude,
+        longitude,
       },
       verified: form.verified,
       difficulty: form.difficulty.trim() || null,
@@ -189,7 +258,10 @@ function LocaisAdminPage() {
           : API_URL,
         {
           method: editingPlace ? "PUT" : "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
           body: JSON.stringify(body),
         }
       );
@@ -201,6 +273,7 @@ function LocaisAdminPage() {
       }
 
       await refreshPlaces();
+
       setDialogOpen(false);
       setMessage(
         editingPlace
@@ -217,19 +290,29 @@ function LocaisAdminPage() {
   }
 
   async function handleDelete(place: Place) {
+    if (!token) {
+      setMessage("Sua sessão expirou. Faça login novamente.");
+      return;
+    }
+
     const confirmed = window.confirm(
-      `Deseja realmente excluir "${place.name}"?`
+      `Tem certeza de que deseja excluir "${place.name}"?`
     );
 
     if (!confirmed) return;
 
-    setDeletingId(place.id);
-    setMessage("");
-
     try {
+      setDeletingId(place.id);
+      setMessage("");
+
       const response = await fetch(
         `${API_URL}/${encodeURIComponent(place.id)}`,
-        { method: "DELETE" }
+        {
+          method: "DELETE",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
       );
 
       const result = await response.json().catch(() => ({}));
@@ -249,6 +332,54 @@ function LocaisAdminPage() {
     }
   }
 
+  if (authLoading || checkingAdmin) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-background">
+        <p className="text-muted-foreground">
+          Verificando acesso administrativo...
+        </p>
+      </main>
+    );
+  }
+
+  if (!token) {
+    return (
+      <main className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background px-4">
+        <h1 className="text-2xl font-bold">Acesso restrito</h1>
+
+        <p className="text-muted-foreground">
+          Faça login para acessar esta página.
+        </p>
+
+        <Link
+          to="/login"
+          className="rounded-lg bg-primary px-5 py-3 font-semibold text-primary-foreground"
+        >
+          Fazer login
+        </Link>
+      </main>
+    );
+  }
+
+  if (isAdmin !== true) {
+    return (
+      <main className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background px-4">
+        <h1 className="text-2xl font-bold">Acesso não autorizado</h1>
+
+        <p className="text-muted-foreground">
+          Sua conta não possui permissão para acessar o painel administrativo.
+        </p>
+
+        <Link
+          to="/"
+          className="rounded-lg border px-5 py-3 font-semibold hover:bg-muted"
+        >
+          Voltar ao início
+        </Link>
+      </main>
+    );
+  }
+
   return (
     <main className="min-h-screen bg-background px-4 py-10">
       <div className="mx-auto max-w-6xl space-y-8">
@@ -257,9 +388,11 @@ function LocaisAdminPage() {
             <p className="text-sm font-semibold uppercase tracking-wider text-primary">
               Go Caraguá
             </p>
+
             <h1 className="text-3xl font-bold tracking-tight">
               Gerenciamento de locais
             </h1>
+
             <p className="text-muted-foreground">
               Consulte, cadastre, edite e exclua locais do banco de dados.
             </p>
@@ -337,6 +470,7 @@ function LocaisAdminPage() {
           ) : error ? (
             <div className="space-y-3 py-8 text-center">
               <p className="text-sm text-destructive">{error}</p>
+
               <button
                 type="button"
                 onClick={() => void refreshPlaces()}
@@ -367,6 +501,7 @@ function LocaisAdminPage() {
                     <tr key={place.id} className="border-b last:border-0">
                       <td className="px-3 py-4">
                         <div className="font-medium">{place.name}</div>
+
                         <div className="mt-1 text-xs text-muted-foreground">
                           {place.id}
                         </div>
@@ -402,7 +537,9 @@ function LocaisAdminPage() {
                             onClick={() => void handleDelete(place)}
                             className="rounded-lg border border-destructive/40 px-3 py-2 text-xs font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50"
                           >
-                            {deletingId === place.id ? "Excluindo..." : "Excluir"}
+                            {deletingId === place.id
+                              ? "Excluindo..."
+                              : "Excluir"}
                           </button>
                         </div>
                       </td>
@@ -421,6 +558,7 @@ function LocaisAdminPage() {
             <DialogTitle>
               {editingPlace ? "Editar local" : "Cadastrar novo local"}
             </DialogTitle>
+
             <DialogDescription>
               Preencha as informações que serão armazenadas no PostgreSQL.
             </DialogDescription>
@@ -447,11 +585,13 @@ function LocaisAdminPage() {
                   }
                   className="w-full rounded-lg border bg-background px-3 py-2 font-normal"
                 >
-                  {categories.filter((item) => item.value !== "todas").map((item) => (
-                    <option key={item.value} value={item.value}>
-                      {item.label}
-                    </option>
-                  ))}
+                  {categories
+                    .filter((item) => item.value !== "todas")
+                    .map((item) => (
+                      <option key={item.value} value={item.value}>
+                        {item.label}
+                      </option>
+                    ))}
                 </select>
               </label>
 
@@ -468,7 +608,9 @@ function LocaisAdminPage() {
                 Endereço
                 <input
                   value={form.location}
-                  onChange={(event) => updateField("location", event.target.value)}
+                  onChange={(event) =>
+                    updateField("location", event.target.value)
+                  }
                   className="w-full rounded-lg border bg-background px-3 py-2 font-normal"
                 />
               </label>
@@ -479,7 +621,9 @@ function LocaisAdminPage() {
               <textarea
                 rows={3}
                 value={form.description}
-                onChange={(event) => updateField("description", event.target.value)}
+                onChange={(event) =>
+                  updateField("description", event.target.value)
+                }
                 className="w-full rounded-lg border bg-background px-3 py-2 font-normal"
               />
             </label>
@@ -503,6 +647,7 @@ function LocaisAdminPage() {
                 placeholder="Ex.: Família, Natureza, Mar"
                 className="w-full rounded-lg border bg-background px-3 py-2 font-normal"
               />
+
               <span className="text-xs font-normal text-muted-foreground">
                 Separe cada característica com uma vírgula.
               </span>
@@ -510,22 +655,28 @@ function LocaisAdminPage() {
 
             <div className="grid gap-4 sm:grid-cols-2">
               <label className="space-y-1 text-sm font-medium">
-                Latitude
+                Latitude *
                 <input
+                  required
                   inputMode="decimal"
                   value={form.latitude}
-                  onChange={(event) => updateField("latitude", event.target.value)}
+                  onChange={(event) =>
+                    updateField("latitude", event.target.value)
+                  }
                   placeholder="Ex.: -23.6256"
                   className="w-full rounded-lg border bg-background px-3 py-2 font-normal"
                 />
               </label>
 
               <label className="space-y-1 text-sm font-medium">
-                Longitude
+                Longitude *
                 <input
+                  required
                   inputMode="decimal"
                   value={form.longitude}
-                  onChange={(event) => updateField("longitude", event.target.value)}
+                  onChange={(event) =>
+                    updateField("longitude", event.target.value)
+                  }
                   placeholder="Ex.: -45.4132"
                   className="w-full rounded-lg border bg-background px-3 py-2 font-normal"
                 />
@@ -535,7 +686,9 @@ function LocaisAdminPage() {
                 Dificuldade
                 <input
                   value={form.difficulty}
-                  onChange={(event) => updateField("difficulty", event.target.value)}
+                  onChange={(event) =>
+                    updateField("difficulty", event.target.value)
+                  }
                   placeholder="Ex.: Fácil, Moderada ou Difícil"
                   className="w-full rounded-lg border bg-background px-3 py-2 font-normal"
                 />
@@ -546,7 +699,9 @@ function LocaisAdminPage() {
               <input
                 type="checkbox"
                 checked={form.verified}
-                onChange={(event) => updateField("verified", event.target.checked)}
+                onChange={(event) =>
+                  updateField("verified", event.target.checked)
+                }
               />
               Local verificado
             </label>
@@ -571,7 +726,11 @@ function LocaisAdminPage() {
                 disabled={saving}
                 className="rounded-lg bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
               >
-                {saving ? "Salvando..." : editingPlace ? "Salvar alterações" : "Cadastrar local"}
+                {saving
+                  ? "Salvando..."
+                  : editingPlace
+                    ? "Salvar alterações"
+                    : "Cadastrar local"}
               </button>
             </div>
           </form>

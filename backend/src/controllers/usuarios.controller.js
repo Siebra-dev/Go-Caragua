@@ -154,3 +154,31 @@ export async function loginUsuario(req, res) {
     });
   }
 }
+
+// GET /api/usuarios/me
+export async function buscarUsuarioAutenticado(req, res) {
+  try {
+    const resultado = await pool.query(
+      `SELECT id, nome, email, is_admin
+       FROM usuarios
+       WHERE id = $1`,
+      [req.usuarioId]
+    );
+
+    if (resultado.rows.length === 0) {
+      return res.status(404).json({
+        erro: 'Usuário não encontrado.',
+      });
+    }
+
+    return res.status(200).json({
+      usuario: resultado.rows[0],
+    });
+  } catch (error) {
+    console.error('Erro ao buscar usuário autenticado:', error);
+
+    return res.status(500).json({
+      erro: 'Erro ao consultar usuário.',
+    });
+  }
+}

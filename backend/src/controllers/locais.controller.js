@@ -13,6 +13,26 @@ const categoriasInversas = Object.fromEntries(
   Object.entries(categorias).map(([chave, nome]) => [nome, chave])
 );
 
+// Validar coordenadas geográficas
+function coordenadasValidas(map) {
+  if (!map || typeof map !== 'object' || Array.isArray(map)) {
+    return false;
+  }
+
+  const { latitude, longitude } = map;
+
+  return (
+    typeof latitude === 'number' &&
+    Number.isFinite(latitude) &&
+    latitude >= -90 &&
+    latitude <= 90 &&
+    typeof longitude === 'number' &&
+    Number.isFinite(longitude) &&
+    longitude >= -180 &&
+    longitude <= 180
+  );
+}
+
 // GET - Listar locais, com filtro opcional por categoria
 export async function listarLocais(req, res) {
   try {
@@ -99,6 +119,12 @@ export async function cadastrarLocal(req, res) {
       });
     }
 
+    if (!coordenadasValidas(map)) {
+      return res.status(400).json({
+        erro: 'Informe latitude e longitude válidas para o local.',
+      });
+    }
+
     const categoria = await pool.query(
       'SELECT id FROM categorias WHERE nome = $1',
       [categorias[category]]
@@ -128,7 +154,7 @@ export async function cadastrarLocal(req, res) {
         slug,
         type || '',
         tags,
-        map ? JSON.stringify(map) : null,
+        JSON.stringify(map),
         verified,
         difficulty,
       ]
@@ -153,9 +179,6 @@ export async function cadastrarLocal(req, res) {
     });
   }
 }
-
-//add
-
 
 // PUT - Editar um local existente
 export async function editarLocal(req, res) {
@@ -214,10 +237,24 @@ export async function editarLocal(req, res) {
       });
     }
 
+    const mapaFinal = map === undefined ? local.mapa : map;
+
+    if (!coordenadasValidas(mapaFinal)) {
+      return res.status(400).json({
+        erro: 'Informe latitude e longitude válidas para o local.',
+      });
+    }
+
     const categoria = await pool.query(
       'SELECT id FROM categorias WHERE nome = $1',
       [categorias[categoriaEscolhida]]
     );
+
+    if (categoria.rows.length === 0) {
+      return res.status(400).json({
+        erro: 'Categoria não encontrada no banco.',
+      });
+    }
 
     const resultado = await pool.query(
       `UPDATE locais
@@ -241,11 +278,7 @@ export async function editarLocal(req, res) {
         image ?? local.imagem_url,
         type ?? local.tipo,
         tags ?? local.tags,
-        map === undefined
-          ? local.mapa
-          : map === null
-            ? null
-            : JSON.stringify(map),
+        JSON.stringify(mapaFinal),
         verified ?? local.verificado,
         difficulty === undefined ? local.dificuldade : difficulty,
         id,

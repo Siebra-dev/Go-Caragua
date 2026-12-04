@@ -8,11 +8,19 @@ import {
   excluirLocal,
 } from '../controllers/locais.controller.js';
 
+import {
+  autenticarUsuario,
+  autorizarAdmin,
+} from '../middlewares/auth.middleware.js';
+
 const router = Router();
 
+// Consulta pública dos locais
 router.get('/', listarLocais);
-router.post('/', cadastrarLocal);
-router.put('/:id', editarLocal);
-router.delete('/:id', excluirLocal);
+
+// Operações exclusivas para administradores
+router.post('/', autenticarUsuario, autorizarAdmin, cadastrarLocal);
+router.put('/:id', autenticarUsuario, autorizarAdmin, editarLocal);
+router.delete('/:id', autenticarUsuario, autorizarAdmin, excluirLocal);
 
 export default router;

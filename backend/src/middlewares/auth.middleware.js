@@ -1,5 +1,6 @@
 
 import jwt from 'jsonwebtoken';
+import pool from '../config/database.js';
 
 export function autenticarUsuario(req, res, next) {
   try {
@@ -12,7 +13,6 @@ export function autenticarUsuario(req, res, next) {
     }
 
     const token = authorization.split(' ')[1];
-
     const secret = process.env.JWT_SECRET;
 
     if (!secret) {
@@ -36,6 +36,29 @@ export function autenticarUsuario(req, res, next) {
   } catch (error) {
     return res.status(401).json({
       erro: 'Token inválido ou expirado. Faça login novamente.',
+    });
+  }
+}
+
+export async function autorizarAdmin(req, res, next) {
+  try {
+    const resultado = await pool.query(
+      'SELECT is_admin FROM usuarios WHERE id = $1',
+      [req.usuarioId]
+    );
+
+    if (resultado.rows.length === 0 || resultado.rows[0].is_admin !== true) {
+      return res.status(403).json({
+        erro: 'Acesso restrito a administradores.',
+      });
+    }
+
+    return next();
+  } catch (error) {
+    console.error('Erro ao verificar permissão administrativa:', error);
+
+    return res.status(500).json({
+      erro: 'Não foi possível verificar as permissões.',
     });
   }
 }
